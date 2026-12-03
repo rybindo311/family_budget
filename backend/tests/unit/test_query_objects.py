@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from sqlalchemy import select
 
-from src.repositories.query_objects import FamilyStatisticQuery, FamilyStatisticFilter
+from src.repositories.queries import FamilyTransactionsList, FamilyStatisticFilter
 from src.models import Family, User, Transaction
 
 
@@ -13,7 +13,7 @@ class TestFamilyStatisticQuery:
     async def test_execute_basic(self, data_session, seed_data):
         """Тест базового выполнения запроса"""
         options = FamilyStatisticFilter(family_id=1)  # Ивановы
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Проверяем количество записей (транзакции Ивановых: alex_i - 3, elena_i - 3, anna_i - 2)
@@ -40,7 +40,7 @@ class TestFamilyStatisticQuery:
             family_id=1,  # Ивановы
             categories=["еда"]
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Должно быть 4 транзакции с категорией "еда" у Ивановых (alex_i - 2, anna_i - 2)
@@ -55,7 +55,7 @@ class TestFamilyStatisticQuery:
             family_id=1,  # Ивановы
             user_id=1  # alex_i
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Должно быть 3 транзакции у alex_i
@@ -76,7 +76,7 @@ class TestFamilyStatisticQuery:
             date_from=start_date,
             date_to=end_date
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Все транзакции Ивановых кроме созданных 3 дня назад
@@ -111,7 +111,7 @@ class TestFamilyStatisticQuery:
             amount_min=Decimal("5000.00"),
             amount_max=Decimal("10000.00")
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Должна быть только транзакция anna_i на 6800
@@ -127,7 +127,7 @@ class TestFamilyStatisticQuery:
         options = FamilyStatisticFilter(
             family_id=999  # Несуществующая семья
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         assert len(result) == 0
@@ -138,7 +138,7 @@ class TestFamilyStatisticQuery:
     async def test_execute_data_types(self, data_session, seed_data):
         """Тест корректности типов данных в результате"""
         options = FamilyStatisticFilter(family_id=1)  # Ивановы
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         for row in result:
@@ -158,7 +158,7 @@ class TestFamilyStatisticQuery:
             date_from=now + timedelta(days=10),
             date_to=now + timedelta(days=20)
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         assert len(result) == 0
@@ -169,7 +169,7 @@ class TestFamilyStatisticQuery:
     async def test_execute_family_petrovs(self, data_session, seed_data):
         """Тест для семьи Петровы"""
         options = FamilyStatisticFilter(family_id=2)  # Петровы
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Транзакции Петровых: mike_p - 2, sarah_p - 2, olga_p - 2
@@ -183,7 +183,7 @@ class TestFamilyStatisticQuery:
         """Тест для пользователей без семьи (pavel_s и dmitry_b)"""
         # Проверяем что пользователи без семьи не имеют транзакций в статистике семьи
         options = FamilyStatisticFilter(family_id=3)  # Сидоровы (неактивная семья)
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # Сидоровы неактивны и у них нет транзакций
@@ -196,7 +196,7 @@ class TestFamilyStatisticQuery:
             family_id=1,  # Ивановы
             categories=["еда", "одежда"]
         )
-        query = FamilyStatisticQuery(data_session)
+        query = FamilyTransactionsList(data_session)
         result = await query.execute(options)
 
         # У Ивановых: еда - 4, одежда - 2 (elena_i)

@@ -3,21 +3,17 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from src.repositories.query_objects import (
-    FamilyStatisticQueryDep,
-    UserStatisticQueryDep,
+from src.repositories.queries import (
+    FamilyTransactionsQueryDep,
+    UserTransactionsQueryDep, UserStatsQueryDep, FamilyStatsQueryDep,
 )
 from src.repositories.repositories import FamilyRepoDep, TransactionRepoDep, UserRepoDep
 from src.schemas.base import *
-from src.schemas.statistic_models import (
-    FamilyStatisticFilter,
-    FamilyStatisticResponse,
-    FamilyStatisticSettings,
-    UserStatisticFilter,
-    UserStatisticResponse,
-    UserStatisticSettings,
+from src.schemas.statistic_schemas import (
+    UserStatsResponse, FamilyStatsResponse, UserTransactionsDTO, UserTransactionsResponse,
+    CategoryTransactionsResponse, FamilyTransactionsDTO, FamilyTransactionsResponse,
+    UserStatsRequest, FamilyStatsRequest,
 )
-from src.utils import Level, JsonTreeBuilder
 
 
 class CRUDService(ABC):
@@ -146,49 +142,123 @@ class FamilyService(CRUDService):
 
 class StatisticService:
     def __init__(
-        self, user_query: UserStatisticQueryDep, family_query: FamilyStatisticQueryDep
+            self,
+            user_stat_query: UserStatsQueryDep,
+            family_stat: FamilyStatsQueryDep,
+            user_transactions: UserTransactionsQueryDep,
+            family_transactions: FamilyTransactionsQueryDep
     ):
-        self.user_query = user_query
-        self.family_query = family_query
+        self.user_stat_query = user_stat_query
+        self.family_stat = family_stat
+        self.user_transactions = user_transactions
+        self.family_transactions = family_transactions
 
-    async def get_family_transactions(self, filters: FamilyStatisticFilter):
-        return await self.family_query.execute(options=filters)
+    def _create_users_agregated_fields(self, data: UserTransactionsDTO) -> UserTransactionsResponse:
 
-    async def get_user_transactions(self, filters: UserStatisticFilter):
-        return await self.user_query.execute(options=filters)
+        categories_response: list[CategoryTransactionsResponse] = []
+        user_amount = 0
+        user_count = 0
 
-    async def get_family_statistis(
-        self, settings: FamilyStatisticSettings
-    ) -> list[FamilyStatisticResponse]:
+        for category in data.categories:
+            category_amount = 0
+            category_count = 0
 
-        flat_data = await self.get_family_transactions(filters=settings)
+            for transaction in category.transactions:
+                category_amount += transaction.amount
+                category_count += 1
 
-        levels = [
-            Level(name="families", main="family_id", others=["family_name"]),
-            Level(name="users", main="user_id", others=["username"]),
-            Level(name="categories", main="category"),
-        ]
+            categories_response.append(
+                CategoryTransactionsResponse(
+                    category_name=category.category_name,
+                    count=category_count,
+                    amount=category_amount,
+                    transactions=category.transactions
+                )
+            )
 
-        builder = JsonTreeBuilder(levels=levels)
-        result = builder.build_json_tree(flat_data=flat_data)
+            user_amount += category_amount
+            user_count += category_count
 
-        return [FamilyStatisticResponse.model_validate(row) for row in result]
+        return UserTransactionsResponse(
+            user_id=data.user_id,
+            username=data.username,
+            categories=categories_response,
+            amount=user_amount,
+            count=user_count,
+        )
 
-    async def get_user_statistics(
-        self, settings: UserStatisticSettings
-    ) -> list[UserStatisticResponse]:
 
-        flat_data = await self.get_user_transactions(filters=settings)
+    def _create_family_agregated_fields(self, data: FamilyTransactionsDTO) -> FamilyTransactionsResponse:
 
-        levels = [
-            Level(name="users", main="user_id", others=["username"]),
-            Level(name="categories", main="category"),
-        ]
+        users_response: list[UserTransactionsResponse] = []
+        family_amount = 0
+        family_count = 0
 
-        builder = JsonTreeBuilder(levels=levels)
-        result = builder.build_json_tree(flat_data=flat_data)
+        for user in data.users:
+            response_user = self._create_users_agregated_fields(user)
+            family_amount += response_user.amount
+            family_count += response_user.count
+            users_response.append(response_user)
 
-        return [UserStatisticResponse.model_validate(row) for row in result]
+        return FamilyTransactionsResponse(
+            family_name=data.family_name,
+            family_id=data.family_id,
+            users=users_response,
+            amount=family_amount,
+            count=family_count
+        )
+
+
+    async def get_user_stats(self, schema: UserStatsRequest) -> UserStatsResponse:
+        return await self.user_stat_query.execute(schema)
+
+
+    async def get_family_stats(self, schema: FamilyStatsRequest) -> FamilyStatsResponse:
+        return await self.family_stat.execute(schema)
+
+
+    async def get_user_transactions(self, filters: TransactionRequest) -> UserTransactionsResponse:
+        result = await self.user_transactions.execute(options=filters)
+        return self._create_users_agregated_fields(result)
+
+
+    async def get_family_transactions(self, filters: TransactionRequest) -> FamilyTransactionsResponse:
+        result = await self.family_transactions.execute(options=filters)
+        return self._create_family_agregated_fields(result)
+
+
+    # async def get_family_statistis(
+    #     self, settings: FamilyStatisticSettings
+    # ) -> list[FamilyStatisticResponse]:
+    #
+    #     flat_data = await self.get_family_transactions(filters=settings)
+    #
+    #     levels = [
+    #         Level(name="families", main="family_id", others=["family_name"]),
+    #         Level(name="users", main="user_id", others=["username"]),
+    #         Level(name="categories", main="category"),
+    #     ]
+    #
+    #     builder = JsonTreeBuilder(levels=levels)
+    #     result = builder.build_json_tree(flat_data=flat_data)
+    #
+    #     return [FamilyStatisticResponse.model_validate(row) for row in result]
+    #
+    # async def get_user_statistics(
+    #     self, settings: UserStatisticSettings
+    # ) -> list[UserStatisticResponse]:
+    #
+    #     flat_data = await self.get_user_transactions(filters=settings)
+    #
+    #     levels = [
+    #         Level(name="users", main="user_id", others=["username"]),
+    #         Level(name="categories", main="category"),
+    #     ]
+    #
+    #     builder = JsonTreeBuilder(levels=levels)
+    #     result = builder.build_json_tree(flat_data=flat_data)
+    #
+    #     return [UserStatisticResponse.model_validate(row) for row in result]
 
 
 UserServiceDep = Annotated[UserService, Depends(UserService)]
